@@ -235,6 +235,22 @@ def _race_orders(state, bar_idx, close):
     return orders
 
 
+_BAR_FIELDS = ("o", "h", "l", "c")
+
+
+def _valid_bar(bar):
+    """True when a bar carries all required OHLC fields as positive ints
+    with high >= max(open, close) and low <= min(open, close)."""
+    try:
+        vals = [int(bar[f]) for f in _BAR_FIELDS]
+    except (KeyError, TypeError, ValueError):
+        return False
+    o, h, l, c = vals
+    if o <= 0 or h <= 0 or l <= 0 or c <= 0:
+        return False
+    return h >= max(o, c) and l <= min(o, c)
+
+
 def on_batch(state, batch):
     global _mode, _ema_fast, _ema_slow
     if state.warming_up:
@@ -243,6 +259,12 @@ def on_batch(state, batch):
     if not bars:
         return []
     bar = bars[-1]
+    # Validation guard: a bar must carry all required OHLC fields as
+    # positive integers with a sane high/low range. A malformed bar is
+    # ignored entirely -- never counted, never acted on. Every bar of the
+    # published window passes this, so valid runs are unaffected.
+    if not _valid_bar(bar):
+        return []
     o = int(bar["o"])
     h = int(bar["h"])
     l = int(bar["l"])
